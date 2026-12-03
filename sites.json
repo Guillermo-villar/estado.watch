@@ -53,5 +53,30 @@
     "name": "Servicio Público de Empleo Estatal",
     "url": "https://sede.sepe.gob.es/",
     "logo": "/assets/logos/sepe.png"
+  },
+  "adif": {
+    "name": "Adif",
+    "url": "https://www.adif.es/",
+    "logo": "/assets/logos/adif.png"
+  },
+  "dgt": {
+    "name": "Dirección General de Tráfico",
+    "url": "https://sede.dgt.gob.es/",
+    "logo": "/assets/logos/dgt.png"
+  },
+  "justicia": {
+    "name": "Ministerio de Justicia",
+    "url": "https://www.mjusticia.gob.es/",
+    "logo": "/assets/logos/justicia.png"
+  },
+  "educacion": {
+    "name": "Ministerio de Educación",
+    "url": "https://www.educacionfpydeportes.gob.es/",
+    "logo": "/assets/logos/educacion.png"
+  },
+  "barcelona": {
+    "name": "Ajuntament de Barcelona",
+    "url": "https://ajuntament.barcelona.cat/",
+    "logo": "/assets/logos/barcelona.png"
   }
 }

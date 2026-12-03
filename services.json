@@ -16,6 +16,16 @@
     "marker": "<title>Cl@ve | Registro"
   },
   {
+    "id": "clave-acceso",
+    "siteId": "clave",
+    "name": "Cl@ve · Acceso desde Carpeta Ciudadana",
+    "category": "Identidad digital",
+    "url": "https://carpetaciudadana.gob.es/carpeta/mcc/carpeta-empresa",
+    "kind": "browser",
+    "coverageNote": "Un navegador real pulsa «Acceder» en Mi Carpeta Ciudadana y comprueba que la pasarela de Cl@ve muestra sus métodos de identificación. Se detiene ahí: no elige método ni introduce ningún dato.",
+    "check": "clave-acceso"
+  },
+  {
     "id": "carpeta-ciudadana",
     "siteId": "carpeta-ciudadana",
     "name": "Mi Carpeta Ciudadana · Portal",
@@ -132,6 +142,26 @@
     "coverageNote": "Comprueba la cabecera ZIP del archivo de horarios. El contenido y la vigencia del horario quedan sin verificar."
   },
   {
+    "id": "renfe-compra",
+    "siteId": "renfe",
+    "name": "Renfe · Búsqueda de billetes",
+    "category": "Transporte",
+    "url": "https://www.renfe.com/es/es",
+    "kind": "browser",
+    "coverageNote": "Un navegador real busca Madrid–Barcelona para dentro de una semana y cuenta los trenes que se ofrecen con hora y precio. Se detiene en la lista: no elige tren ni tarifa.",
+    "check": "renfe-busqueda"
+  },
+  {
+    "id": "adif-salidas",
+    "siteId": "adif",
+    "name": "Adif · Panel de salidas de Atocha",
+    "category": "Transporte",
+    "url": "https://www.adif.es/w/60000-madrid-pta-de-atocha?tipoBusqueda=proximasSalidas",
+    "kind": "browser",
+    "coverageNote": "Un navegador real abre la página de Madrid Puerta de Atocha y cuenta las salidas que lista el panel. No comprueba que los horarios o los retrasos sean correctos.",
+    "check": "adif-salidas"
+  },
+  {
     "id": "contratacion-plataforma",
     "siteId": "contratacion",
     "name": "Contratación del Estado · Licitaciones de la plataforma",
@@ -146,5 +176,65 @@
     "category": "Contratación pública",
     "url": "https://contrataciondelestado.es/sindicacion/sindicacion_1044/PlataformasAgregadasSinMenores.atom",
     "marker": "<id>https://contrataciondelestado.es/sindicacion/sindicacion_1044/PlataformasAgregadasSinMenores.atom</id>"
+  },
+  {
+    "id": "sepe-cita-tramites",
+    "siteId": "sepe",
+    "name": "SEPE · Cita previa, lista de trámites",
+    "category": "Trámites",
+    "url": "https://citaprevia-sede.sepe.gob.es/citapreviasepe/?origen=sepe&codidioma=es",
+    "kind": "browser",
+    "coverageNote": "Un navegador real indica el código postal 28010 y comprueba que el sistema carga la lista de trámites. No pide cita ni comprueba que haya huecos libres.",
+    "check": "sepe-cita"
+  },
+  {
+    "id": "dgt-cita",
+    "siteId": "dgt",
+    "name": "DGT · Cita previa en la Jefatura de Madrid",
+    "category": "Trámites",
+    "url": "https://sedeclave.dgt.gob.es/WEB_CITE_CONSULTA/paginas/inicio.faces",
+    "kind": "browser",
+    "coverageNote": "Un navegador real elige la Jefatura de Madrid y el área de conductores, y comprueba que el sistema llega hasta el calendario de citas. No comprueba que haya citas libres, no elige día ni llega al formulario de datos personales.",
+    "check": "dgt-cita"
+  },
+  {
+    "id": "justicia-gerencia-cita",
+    "siteId": "justicia",
+    "name": "Justicia · Cita previa en la Gerencia de Barcelona",
+    "category": "Trámites",
+    "url": "https://cita-previa.mjusticia.gob.es/citaprevia/#!/es/home?uuid=020a-389cc-ea4d-fe060",
+    "kind": "browser",
+    "coverageNote": "Un navegador real elige la Gerencia Territorial de Barcelona y el certificado de antecedentes penales, y comprueba que el sistema llega hasta el calendario de citas. No comprueba que haya citas libres, no elige día ni llega al formulario de datos personales.",
+    "check": "justicia-gerencia-cita"
+  },
+  {
+    "id": "educacion-cita",
+    "siteId": "educacion",
+    "name": "Educación · Cita previa del registro general",
+    "category": "Trámites",
+    "url": "https://citaprevia.educacion.gob.es/qmaticwebbooking/#/",
+    "kind": "browser",
+    "coverageNote": "Un navegador real elige el registro del Ministerio de Educación en Madrid y comprueba que el sistema llega hasta el calendario de citas. No comprueba que haya citas libres, no elige día ni llega al formulario de contacto.",
+    "check": "educacion-cita"
+  },
+  {
+    "id": "registro-civil-madrid",
+    "siteId": "justicia",
+    "name": "Registro Civil de Madrid · Cita previa para inscribir un nacimiento",
+    "category": "Trámites",
+    "url": "https://gestiona.comunidad.madrid/ctac_cita/registro",
+    "kind": "browser",
+    "coverageNote": "Un navegador real elige el Registro Civil Único de Madrid y la inscripción de recién nacidos, y comprueba que el sistema llega hasta el calendario de citas. No comprueba que haya citas libres, no elige día ni llega al formulario de datos personales. La aplicación la aloja la Comunidad de Madrid.",
+    "check": "registro-civil-madrid"
+  },
+  {
+    "id": "barcelona-padron",
+    "siteId": "barcelona",
+    "name": "Ajuntament de Barcelona · Cita previa de padrón",
+    "category": "Trámites",
+    "url": "https://seuelectronica.ajuntament.barcelona.cat/oficinavirtual/form/diac-cites/ca/citizen/sol/new/2393",
+    "kind": "browser",
+    "coverageNote": "Un navegador real pide el alta o cambio de domicilio en el padrón y comprueba que el sistema responde a la consulta de oficinas. No comprueba que haya citas libres, no elige día ni llega al paso de datos personales.",
+    "check": "barcelona-padron"
   }
 ]

@@ -123,7 +123,7 @@ function summarize(service, now) {
     if (counts.has(key)) counts.get(key).longOutage = true;
   }
   const recent = totals(counts);
-  const stale = Boolean(latest) && now - latestTime > dataset.intervalSeconds * 2000;
+  const stale = Boolean(latest) && now - latestTime > intervalOf(service) * 2000;
   const current = !latest || stale || !Object.hasOwn(labels, latest.state) ? 'unknown' : latest.state;
   const downSince = current === 'down' ? failingSince(service.samples, now) : 0;
   return { service, counts, recent, latest, latestTime, stale, current, downSince, lifetime: validLifetime(service.lifetime) };
@@ -141,6 +141,15 @@ function failingSince(samples, now) {
     since = time;
   }
   return since;
+}
+
+/* Cada servicio declara su cadencia; las comprobaciones con navegador son más lentas. */
+function intervalOf(service) {
+  return Number.isFinite(service.intervalSeconds) && service.intervalSeconds > 0 ? service.intervalSeconds : dataset.intervalSeconds;
+}
+
+function isBrowser(service) {
+  return service.kind === 'browser';
 }
 
 function totals(counts) {
@@ -327,7 +336,8 @@ function serviceRow(report) {
   const who = el('span', 'who');
   const text = el('span', 'who-text');
   const name = report.service.name.includes(' · ') ? report.service.name.split(' · ').slice(1).join(' · ') : report.service.name;
-  text.append(el('strong', '', name), el('span', '', webAddress(report.service.url)?.pathname.replace(/\/$/, '') || '/'));
+  const path = webAddress(report.service.url)?.pathname.replace(/\/$/, '') || '/';
+  text.append(el('strong', '', name), el('span', '', isBrowser(report.service) ? `Navegador real · ${path}` : path));
   who.append(text);
   const status = report.current === 'unknown' && report.latest && !report.stale ? 'No concluyente' : labels[report.current];
   button.append(who, lifetimeCell(report.lifetime), chart(report.counts, report.recent), nowCell(report.current, status, reportDetail(report)), chevron());
@@ -456,7 +466,8 @@ function renderDetail(report) {
   byId('detail-chart').replaceChildren(chart(counts));
 
   const note = byId('detail-note');
-  note.textContent = [service.coverageNote, stale ? 'La última comprobación está desactualizada.' : '', typeof latest?.detail === 'string' ? `Última respuesta: ${latest.detail}.` : '']
+  const browser = isBrowser(service) ? `Comprobación con navegador real cada ${number.format(intervalOf(service) / 60)} min.` : '';
+  note.textContent = [browser, service.coverageNote, stale ? 'La última comprobación está desactualizada.' : '', typeof latest?.detail === 'string' ? `Última respuesta: ${latest.detail}.` : '']
     .filter(Boolean).join(' ');
   note.hidden = !note.textContent;
 
