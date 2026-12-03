@@ -4,11 +4,11 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { longOutageDays, sampleOutages } from './outages.js';
-import { probe } from './monitor.js';
+import { services as catalog } from './catalog.js';
+import { probeAll } from './monitor.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const sites = JSON.parse(readFileSync(here('sites.json'), 'utf8'));
-const catalog = JSON.parse(readFileSync(here('services.json'), 'utf8'));
 const services = catalog.map((service) => {
   const site = sites[service.siteId];
   if (!site) throw new Error('Web sin configurar para ' + service.id);
@@ -22,6 +22,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS samples (
   id TEXT NOT NULL, url TEXT NOT NULL, at TEXT NOT NULL, state TEXT NOT NULL,
   ms INTEGER NOT NULL, detail TEXT NOT NULL, PRIMARY KEY(id,url,at)
 )`);
+// The primary key starts with id, so pruning by date needs its own index.
+db.exec('CREATE INDEX IF NOT EXISTS samples_at ON samples(at)');
 db.exec('BEGIN IMMEDIATE');
 try {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='count_sample' AND type='trigger'").get()) {
@@ -60,9 +62,7 @@ function refresh() {
 }
 refresh();
 async function collect() {
-  const observations = await Promise.all(
-    services.map((service) => probe(service)),
-  );
+  const observations = await probeAll(services);
   db.exec('BEGIN');
   try {
     observations.forEach(({ at, state, ms, detail }, index) => {
@@ -85,7 +85,7 @@ const routes = new Map([
   ['/assets/icon.svg', ['assets/icon.svg', 'image/svg+xml']],
 ]);
 for (const site of Object.values(sites)) {
-  routes.set(site.logo, [site.logo.slice(1), 'image/png']);
+  if (site.logo) routes.set(site.logo, [site.logo.slice(1), 'image/png']);
 }
 const server = createServer((req, res) => {
   const path = req.url.split('?')[0];
@@ -112,7 +112,9 @@ const server = createServer((req, res) => {
     try {
       const body = readFileSync(here(file));
       res
-        .writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
+        .writeHead(200, {
+          'Content-Type': type === 'image/png' ? type : type + '; charset=utf-8',
+        })
         .end(body);
     } catch {
       res.writeHead(500).end();

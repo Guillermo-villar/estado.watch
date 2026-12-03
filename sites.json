@@ -38,5 +38,20 @@
     "name": "Contratación del Estado",
     "url": "https://contrataciondelestado.es/wps/portal/plataforma",
     "logo": "/assets/logos/contratacion.png"
+  },
+  "aeat": {
+    "name": "Agencia Tributaria",
+    "url": "https://sede.agenciatributaria.gob.es/",
+    "logo": "/assets/logos/aeat.png"
+  },
+  "seg-social": {
+    "name": "Seguridad Social",
+    "url": "https://sede.seg-social.gob.es/",
+    "logo": "/assets/logos/seg-social.png"
+  },
+  "sepe": {
+    "name": "Servicio Público de Empleo Estatal",
+    "url": "https://sede.sepe.gob.es/",
+    "logo": "/assets/logos/sepe.png"
   }
 }

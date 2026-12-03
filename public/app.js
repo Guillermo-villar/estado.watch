@@ -28,6 +28,7 @@ let days = [];
 let selectedId;
 let pending = false;
 let timer;
+let renderedAt = Date.now();
 const openSites = new Set();
 
 function el(tag, className, text) {
@@ -124,7 +125,22 @@ function summarize(service, now) {
   const recent = totals(counts);
   const stale = Boolean(latest) && now - latestTime > dataset.intervalSeconds * 2000;
   const current = !latest || stale || !Object.hasOwn(labels, latest.state) ? 'unknown' : latest.state;
-  return { service, counts, recent, latest, latestTime, stale, current, lifetime: validLifetime(service.lifetime) };
+  const downSince = current === 'down' ? failingSince(service.samples, now) : 0;
+  return { service, counts, recent, latest, latestTime, stale, current, downSince, lifetime: validLifetime(service.lifetime) };
+}
+
+/* Inicio de la racha de fallos que sigue abierta: la primera de las mediciones «down» seguidas más recientes. */
+function failingSince(samples, now) {
+  const timed = samples
+    .map((sample) => ({ state: sample.state, time: Date.parse(sample.at) }))
+    .filter(({ time }) => Number.isFinite(time) && time <= now)
+    .sort((a, b) => b.time - a.time);
+  let since = 0;
+  for (const { state, time } of timed) {
+    if (state !== 'down') break;
+    since = time;
+  }
+  return since;
 }
 
 function totals(counts) {
@@ -167,10 +183,13 @@ function groupSites() {
     site.recent = totals(site.counts);
     site.lifetime = mergeLifetimes(site.reports.map((report) => report.lifetime));
     const states = new Set(site.reports.map((report) => report.current));
+    site.latestTime = Math.max(0, ...site.reports.map((report) => report.latestTime));
+    site.downSince = Math.min(...site.reports.map((report) => report.downSince || Infinity));
+    site.upCount = site.reports.filter((report) => report.current === 'up').length;
     site.current = states.has('down') ? 'down' : states.has('unknown') ? 'unknown' : 'up';
     site.label = states.has('down')
       ? site.reports.length > 1 ? 'Incidencia parcial' : labels.down
-      : states.has('unknown') && states.has('up') ? 'Parcial' : labels[site.current];
+      : labels[site.current];
   }
   return [...groups.values()];
 }
@@ -180,7 +199,7 @@ function describeDay({ up, down, unknown, longOutage }) {
   const parts = [`${plural(up, 'correcta', 'correctas')}`, `${plural(down, 'fallo', 'fallos')}`];
   if (unknown) parts.push(plural(unknown, 'no concluyente', 'no concluyentes'));
   if (longOutage) parts.push('caída de más de 3 h');
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 function dayState(counts) {
@@ -192,6 +211,45 @@ function pill(state, text) {
   const node = el('span', 'pill', text);
   node.dataset.state = state;
   return node;
+}
+
+function ago(time) {
+  const minutes = Math.floor((renderedAt - time) / 60000);
+  if (minutes < 1) return 'hace menos de 1 min';
+  if (minutes < 60) return `hace ${number.format(minutes)} min`;
+  if (minutes < 48 * 60) return `hace ${number.format(Math.floor(minutes / 60))} h`;
+  return `el ${dayShort.format(new Date(`${dateKey.format(time)}T12:00:00Z`))}`;
+}
+
+function since(time) {
+  return dateKey.format(time) === dateKey.format(renderedAt)
+    ? `desde las ${timeOnly.format(time)}`
+    : `desde el ${dayShort.format(new Date(`${dateKey.format(time)}T12:00:00Z`))}`;
+}
+
+/* Estado actual en dos líneas, como las demás columnas: punto + estado y un detalle debajo. */
+function nowCell(state, text, detail) {
+  const cell = el('span', 'now');
+  cell.dataset.state = state;
+  const label = el('span', 'now-state', text);
+  label.prepend(el('span', 'sr-only', 'Estado actual: '));
+  cell.append(label);
+  if (detail) cell.append(el('small', '', detail));
+  return cell;
+}
+
+function reportDetail(report) {
+  if (!report.latest) return 'sin mediciones';
+  if (report.current === 'down' && report.downSince) return since(report.downSince);
+  const ms = report.current === 'up' && Number.isFinite(report.latest.ms) ? ` · ${number.format(report.latest.ms)} ms` : '';
+  return `${ago(report.latestTime)}${ms}`;
+}
+
+function siteDetail(site) {
+  if (site.reports.length === 1) return reportDetail(site.reports[0]);
+  if (site.current === 'down' && Number.isFinite(site.downSince)) return since(site.downSince);
+  if (site.current === 'unknown' && site.upCount) return `${number.format(site.upCount)} de ${number.format(site.reports.length)} operativos`;
+  return site.latestTime ? ago(site.latestTime) : 'sin mediciones';
 }
 
 function chevron() {
@@ -209,10 +267,10 @@ function lifetimeCell(lifetime) {
   label.setAttribute('aria-hidden', 'true');
   cell.append(label);
   const value = lifetime ? rate(lifetime.up, lifetime.down) : null;
-  const strong = el('strong', '', value || '—');
+  const strong = el('strong', '', value || 'Sin datos');
   strong.prepend(el('span', 'sr-only', 'Disponibilidad histórica: '));
   cell.append(strong);
-  cell.append(el('small', '', lifetime ? sinceLabel(lifetime.since, true) : 'sin histórico'));
+  if (lifetime) cell.append(el('small', '', sinceLabel(lifetime.since, true)));
   return cell;
 }
 
@@ -234,7 +292,7 @@ function chart(counts, recent) {
   end.setAttribute('aria-hidden', 'true');
   axis.append(start);
   if (recent) {
-    const value = el('strong', '', rate(recent.up, recent.down) || 'sin datos');
+    const value = el('strong', '', rate(recent.up, recent.down) || 'Sin datos');
     value.prepend(el('span', 'sr-only', 'Disponibilidad en los últimos 30 días: '));
     axis.append(value);
   }
@@ -272,7 +330,7 @@ function serviceRow(report) {
   text.append(el('strong', '', name), el('span', '', webAddress(report.service.url)?.pathname.replace(/\/$/, '') || '/'));
   who.append(text);
   const status = report.current === 'unknown' && report.latest && !report.stale ? 'No concluyente' : labels[report.current];
-  button.append(who, lifetimeCell(report.lifetime), chart(report.counts, report.recent), pill(report.current, status), chevron());
+  button.append(who, lifetimeCell(report.lifetime), chart(report.counts, report.recent), nowCell(report.current, status, reportDetail(report)), chevron());
   item.append(button);
   return item;
 }
@@ -289,9 +347,10 @@ function siteRow(site) {
   summary.dataset.site = site.id;
   const who = el('span', 'who');
   const text = el('span', 'who-text');
-  text.append(el('strong', '', site.name), el('span', '', [site.domain, plural(site.reports.length, 'servicio', 'servicios')].filter(Boolean).join(' · ')));
+  text.append(el('strong', '', site.name));
+  if (site.domain) text.append(el('span', '', site.domain));
   who.append(siteLogo(site), text);
-  summary.append(who, lifetimeCell(site.lifetime), chart(site.counts, site.recent), pill(site.current, site.label), chevron());
+  summary.append(who, lifetimeCell(site.lifetime), chart(site.counts, site.recent), nowCell(site.current, site.label, siteDetail(site)), chevron());
   const services = el('ul', 'services');
   services.setAttribute('aria-label', `Servicios de ${site.name}`);
   services.append(...site.reports.map(serviceRow));
@@ -324,11 +383,11 @@ function renderList(announce = false) {
     list.replaceChildren(el('p', 'empty', reports.length ? 'Ninguna web coincide con el filtro.' : 'Todavía no hay servicios monitorizados.'));
     if (focused) query.focus({ preventScroll: true });
   }
-  const count = visible.length === sites.length
-    ? plural(sites.length, 'web', 'webs') + ' · ' + plural(reports.length, 'servicio', 'servicios')
-    : `${number.format(visible.length)} de ${plural(sites.length, 'web', 'webs')}`;
-  byId('visible-count').textContent = count;
-  if (announce) byId('announcement').textContent = count;
+  if (announce) {
+    byId('announcement').textContent = visible.length === sites.length
+      ? plural(sites.length, 'web', 'webs')
+      : `${number.format(visible.length)} de ${plural(sites.length, 'web', 'webs')}`;
+  }
 }
 
 function renderSummary() {
@@ -347,7 +406,7 @@ function renderSummary() {
     title = 'Todos los servicios operativos';
     state = 'up';
   } else if (counts.up) {
-    title = 'Servicios operativos, alguno sin confirmar';
+    title = 'Algunos servicios sin confirmar';
   }
   byId('overview').dataset.state = state;
   byId('overall').textContent = title;
@@ -357,10 +416,10 @@ function renderSummary() {
   byId('updated').textContent = latestTime ? `Actualizado ${timeOnly.format(latestTime)}` : '';
 
   const lifetime = mergeLifetimes(reports.map((report) => report.lifetime));
-  byId('kpi-lifetime').textContent = (lifetime && rate(lifetime.up, lifetime.down)) || '—';
+  byId('kpi-lifetime').textContent = (lifetime && rate(lifetime.up, lifetime.down)) || 'Sin datos';
   byId('kpi-lifetime-note').textContent = lifetime
     ? plural(lifetime.up + lifetime.down, 'medición', 'mediciones')
-    : 'Sin histórico todavía';
+    : '';
   const since = byId('overview-since');
   since.hidden = !lifetime;
   if (lifetime) {
@@ -368,18 +427,15 @@ function renderSummary() {
     const label = startDay.formatToParts(date).map(({ type, value }) =>
       type === 'month' ? value[0].toUpperCase() + value.slice(1) : value
     ).join('');
-    since.textContent = `Midiendo desde el ${label}`;
+    since.textContent = `Desde el ${label}`;
   }
 
   const recent = totals(new Map(reports.map((report, i) => [i, report.recent])));
-  byId('kpi-recent').textContent = rate(recent.up, recent.down) || '—';
+  byId('kpi-recent').textContent = rate(recent.up, recent.down) || 'Sin datos';
   byId('kpi-recent-note').textContent = plural(recent.up + recent.down, 'medición', 'mediciones');
 
   byId('kpi-now').textContent = `${number.format(counts.up)}/${number.format(reports.length)}`;
-  const nowNote = [];
-  if (counts.down) nowNote.push(plural(counts.down, 'incidencia', 'incidencias'));
-  if (counts.unknown) nowNote.push(`${number.format(counts.unknown)} sin confirmar`);
-  byId('kpi-now-note').textContent = nowNote.join(' · ');
+  byId('kpi-now-note').textContent = counts.unknown ? `${number.format(counts.unknown)} sin confirmar` : '';
 }
 
 function renderDetail(report) {
@@ -388,15 +444,15 @@ function renderDetail(report) {
   const status = report.current === 'unknown' && latest && !stale ? 'No concluyente' : labels[report.current];
   byId('detail-status').replaceChildren(pill(report.current, status));
 
-  byId('detail-lifetime').textContent = (lifetime && rate(lifetime.up, lifetime.down)) || '—';
+  byId('detail-lifetime').textContent = (lifetime && rate(lifetime.up, lifetime.down)) || 'Sin datos';
   byId('detail-lifetime-note').textContent = lifetime
-    ? `${sinceLabel(lifetime.since, true)} · ${plural(lifetime.up + lifetime.down, 'medición', 'mediciones')}`
-    : 'Sin histórico';
-  byId('detail-recent').textContent = rate(recent.up, recent.down) || '—';
+    ? `${plural(lifetime.up + lifetime.down, 'medición', 'mediciones')} ${sinceLabel(lifetime.since, true)}`
+    : '';
+  byId('detail-recent').textContent = rate(recent.up, recent.down) || 'Sin datos';
   byId('detail-recent-note').textContent = plural(recent.up + recent.down, 'medición', 'mediciones');
-  byId('detail-last').textContent = latest ? timeOnly.format(latestTime) : '—';
-  const ms = latest && Number.isFinite(latest.ms) ? ` · ${number.format(latest.ms)} ms` : '';
-  byId('detail-last-note').textContent = latest ? `${dayCompact.format(new Date(`${dateKey.format(latestTime)}T12:00:00Z`))}${ms}` : 'Sin mediciones';
+  byId('detail-last').textContent = latest ? timeOnly.format(latestTime) : 'Sin mediciones';
+  const ms = latest && Number.isFinite(latest.ms) ? `, ${number.format(latest.ms)} ms` : '';
+  byId('detail-last-note').textContent = latest ? `${dayCompact.format(new Date(`${dateKey.format(latestTime)}T12:00:00Z`))}${ms}` : '';
   byId('detail-chart').replaceChildren(chart(counts));
 
   const note = byId('detail-note');
@@ -410,7 +466,7 @@ function renderDetail(report) {
   if (url) link.href = url.href;
   else link.removeAttribute('href');
   byId('detail-target').hidden = !service.url && !service.marker;
-  byId('target-url').textContent = service.url || '—';
+  byId('target-url').textContent = service.url || 'Sin dirección';
   byId('marker-label').textContent = service.markerType === 'hex-prefix' ? 'Cabecera esperada (hexadecimal)' : 'Texto esperado';
   byId('marker-label').hidden = !service.marker;
   byId('target-marker').hidden = !service.marker;
@@ -429,13 +485,13 @@ function renderDetail(report) {
 
 function render() {
   const now = Date.now();
+  renderedAt = now;
   days = dateWindow(now);
   reports = dataset.services.map((service) => summarize(service, now));
   sites = groupSites();
   renderSummary();
   filters.hidden = sites.length < 2;
   renderList();
-  byId('interval-description').textContent = `El estado actual pasa a «sin confirmar» si la última comprobación no fue concluyente o tiene más de dos intervalos (${number.format(dataset.intervalSeconds / 60)} min cada uno).`;
   if (dialog.open) {
     const report = reports.find(({ service }) => service.id === selectedId);
     if (report) renderDetail(report);
@@ -467,11 +523,10 @@ async function load(announce = false) {
       notice.textContent = 'No se pudo actualizar. Se muestran las últimas mediciones recibidas.';
     } else {
       byId('overall').textContent = 'Monitor no disponible';
-      byId('overview-count').hidden = false;
-      byId('overview-count').textContent = 'No se pudo conectar. Se reintentará automáticamente.';
+      byId('overview-count').hidden = true;
       byId('overview-since').hidden = true;
       byId('updated').textContent = '';
-      list.replaceChildren(el('p', 'empty', 'No se pudieron cargar las mediciones.'));
+      list.replaceChildren(el('p', 'empty', 'Pulsa Actualizar o espera al próximo intento.'));
     }
     notice.hidden = !dataset;
   } finally {
