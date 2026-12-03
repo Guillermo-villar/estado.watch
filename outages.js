@@ -30,7 +30,7 @@ export const recordBrowserOutage = `INSERT INTO outages(id,url,start,end)
     AND end BETWEEN ?3-?4 AND ?3 ORDER BY start LIMIT 1),?3),?3)
   ON CONFLICT(id,url,start) DO UPDATE SET end=MAX(outages.end,excluded.end)`;
 
-export function sampleOutages(samples, gap = 330000) {
+export function sampleOutages(samples, gap = 340000) {
   const intervals = [];
   let run;
   for (const sample of samples) {
@@ -39,7 +39,8 @@ export function sampleOutages(samples, gap = 330000) {
       continue;
     }
     const at = Date.parse(sample.at);
-    // The local scheduler waits five minutes after a round, with a 15s probe timeout.
+    // The local scheduler waits five minutes after a round. A round can last up to
+    // 35s: a 15s attempt, a 5s pause and a 15s retry.
     if (!run || at - run.end > gap) {
       run = {start: at, end: at};
       intervals.push(run);
