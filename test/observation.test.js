@@ -12,7 +12,8 @@ test('las seis observaciones también están en el catálogo programado una sola
   for (const source of sources) {
     assert.equal(new URL(source.url).protocol, 'https:');
     assert.ok(source.marker.trim());
-    assert.deepEqual(services.filter(service => service.id === source.id || service.url === source.url), [source]);
+    assert.deepEqual(services.filter(service => service.kind !== 'browser'
+      && (service.id === source.id || service.url === source.url)), [source]);
   }
 });
 

@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { longOutageDays, sampleOutages } from './outages.js';
 import { services as catalog } from './catalog.js';
 import { probeAll } from './monitor.js';
+import { intervalMinutes } from './browser.js';
+import { checkSample, flowDeadlineMs, runCloudCheck } from './cloud-browser.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const sites = JSON.parse(readFileSync(here('sites.json'), 'utf8'));
@@ -15,6 +17,14 @@ const services = catalog.map((service) => {
   return { ...service, siteName: site.name, siteUrl: site.url, siteLogo: site.logo };
 });
 const intervalSeconds = 300;
+const browserKey = process.env.BROWSER_USE_API_KEY;
+const browserMs = intervalMinutes(process.env.BROWSER_INTERVAL_MINUTES) * 60000;
+const httpChecks = services.filter((service) => service.kind !== 'browser');
+// Scripted browser checks need a key and their script in checks/.
+const browser = browserKey
+  ? services.filter((service) => service.kind === 'browser' && existsSync(here(`checks/${service.check}.js`)))
+  : [];
+const visible = services.filter((service) => httpChecks.includes(service) || browser.includes(service));
 const dataDir = process.env.DATA_DIR || here('data');
 mkdirSync(dataDir, { recursive: true });
 const db = new DatabaseSync(dataDir + '/status.sqlite');
@@ -52,21 +62,26 @@ function refresh() {
   snapshot = JSON.stringify({
     generatedAt: new Date().toISOString(),
     intervalSeconds,
-    services: services.map((service) => {
+    services: visible.map((service) => {
       const samples = select.all(service.id, service.url, cutoff());
-      return { ...service, lifetime: lifetime(service), samples,
-        longOutageDays: longOutageDays(sampleOutages(samples)) };
+      const kind = service.kind === 'browser' ? 'browser' : 'http';
+      // Browser samples land when a run is collected, up to the deadline after its start.
+      const gap = kind === 'browser' ? browserMs + flowDeadlineMs + 120000 : undefined;
+      return { ...service, kind,
+        intervalSeconds: kind === 'browser' ? browserMs / 1000 : intervalSeconds,
+        lifetime: lifetime(service), samples,
+        longOutageDays: longOutageDays(sampleOutages(samples, gap)) };
     }),
   });
   compressed = gzipSync(snapshot);
 }
 refresh();
 async function collect() {
-  const observations = await probeAll(services);
+  const observations = await probeAll(httpChecks);
   db.exec('BEGIN');
   try {
     observations.forEach(({ at, state, ms, detail }, index) => {
-      const { id, url } = services[index];
+      const { id, url } = httpChecks[index];
       insert.run(id, url, at, state, ms, detail);
     });
     db.prepare('DELETE FROM samples WHERE at < ?').run(cutoff());
@@ -74,6 +89,19 @@ async function collect() {
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
+  }
+  refresh();
+}
+// Deterministic Playwright scripts on a Browser Use Cloud browser, one round per interval.
+async function browserRound() {
+  const { chromium } = await import('playwright-core');
+  for (const service of browser) {
+    const { default: flow } = await import(`./checks/${service.check}.js`);
+    const at = new Date().toISOString();
+    const run = await runCloudCheck(flow, { key: browserKey, metadata: { check: service.id },
+      connect: (url) => chromium.connectOverCDP(url, { timeout: 30000 }), measure: false });
+    const sample = checkSample(run.result, { at, ms: run.ms });
+    insert.run(service.id, service.url, sample.at, sample.state, sample.ms, sample.detail);
   }
   refresh();
 }
@@ -135,6 +163,17 @@ server.listen(
         console.error('Error al guardar la ronda', error);
       }
       setTimeout(tick, intervalSeconds * 1000);
+    }
+    if (browser.length) {
+      async function browserTick() {
+        try {
+          await browserRound();
+        } catch (error) {
+          console.error('Error en las comprobaciones con navegador', error);
+        }
+        setTimeout(browserTick, browserMs);
+      }
+      browserTick();
     }
     await tick();
   },
