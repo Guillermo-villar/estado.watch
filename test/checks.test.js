@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkSample } from '../cloud-browser.js';
+import { intervalMinutes, weekAhead } from '../browser.js';
 import { recorrido, wallText } from '../checks/recorrido.js';
 import { claveDetail, methodNames } from '../checks/clave-acceso.js';
 import { boardDetail, departures } from '../checks/adif-salidas.js';
@@ -99,4 +100,15 @@ test('el Worker registra todos los guiones del catálogo', () => {
     assert.ok(worker.includes(`'${service.check}':`), service.check);
     assert.ok(worker.includes(`checks/${service.check}.js`), service.check);
   }
+});
+
+test('la cadencia del navegador se ajusta a la ronda de cinco minutos', () => {
+  assert.equal(intervalMinutes(undefined), 60);
+  assert.equal(intervalMinutes('10'), 60);
+  assert.equal(intervalMinutes('30'), 30);
+  assert.equal(intervalMinutes('33'), 35);
+});
+
+test('la fecha de viaje es la de Madrid más siete días', () => {
+  assert.equal(weekAhead(Date.parse('2026-12-28T23:30:00Z')), '05/01/2027');
 });

@@ -1,16 +1,16 @@
 // Renfe train search, Madrid -> Barcelona one way, one adult, a week ahead.
 // Drives renfe.com's search form into venta.renfe.com and stops at the results list:
 // it never clicks a train, a fare or anything past the list. Receives a Playwright page.
-import { renderTask } from '../browser.js';
+import { weekAhead } from '../browser.js';
 
 export const startUrl = 'https://www.renfe.com/es/es';
 const origin = 'MADRID (TODAS)';
 const destination = 'BARCELONA (TODAS)';
 const resultsMs = 45000;
 
-// Same calendar arithmetic as the agent flows: Madrid's today + 7 days.
+// Madrid's today + 7 days.
 export function travelDate(now = Date.now()) {
-  const label = renderTask('{{fecha}}', now);
+  const label = weekAhead(now);
   const [day, month, year] = label.split('/').map(Number);
   return { day, month, year, label, iso: label.split('/').reverse().join('-') };
 }

@@ -64,7 +64,7 @@ Están desactivadas mientras no haya clave de Browser Use. Sin clave no se abre 
 
 - En local, define `BROWSER_USE_API_KEY` en el entorno, por ejemplo con `node --env-file=.dev.vars server.js`. Wrangler lee el mismo `.dev.vars` en `wrangler dev`.
 - En Cloudflare, guárdala como secreto con `npx wrangler secret put BROWSER_USE_API_KEY`.
-- `BROWSER_INTERVAL_MINUTES` cambia la cadencia (60 por defecto, mínimo 30). En el Worker se define en `vars` de [wrangler.jsonc](wrangler.jsonc).
+- `BROWSER_INTERVAL_MINUTES` cambia la cadencia (60 por defecto, mínimo 30, redondeada hacia arriba a múltiplos de cinco). En el Worker se define en `vars` de [wrangler.jsonc](wrangler.jsonc).
 
 El Worker ejecuta el guion entero dentro de la ronda del cron que abre cada intervalo, con [@cloudflare/playwright](https://www.npmjs.com/package/@cloudflare/playwright) conectado al navegador de Browser Use; el servidor local usa `playwright-core`. Para lanzar una sola comprobación y ver su resultado: `BROWSER_USE_API_KEY=… node check-run.js renfe-busqueda`. El catálogo incluye nueve: la búsqueda de billetes de Renfe, el acceso con Cl@ve desde Mi Carpeta Ciudadana, el panel de salidas de Adif en Atocha, y seis citas previas, de las que comprueba que el sistema responde y no que haya citas libres (SEPE, DGT, Justicia, Educación, Registro Civil de Madrid, y padrón de Barcelona), detalladas en [FUENTES.md](FUENTES.md). Para añadir otra, escribe su guion en `checks/` sobre [checks/recorrido.js](checks/recorrido.js), regístralo en `scripts` de [cloudflare/worker.js](cloudflare/worker.js) y añade al catálogo una entrada con `"kind": "browser"` y `"check"`.
 
